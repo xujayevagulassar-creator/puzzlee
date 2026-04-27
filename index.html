@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<title>AI Puzzle Pro</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: white;
+}
+
+h1 {
+  margin: 20px;
+}
+
+/* MAIN */
+.container {
+  display: flex;
+  gap: 25px;
+  background: rgba(255,255,255,0.1);
+  backdrop-filter: blur(15px);
+  padding: 25px;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+}
+
+/* LEFT */
+.left-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* BUTTON */
+button {
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4facfe, #00f2fe);
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+button:hover {
+  transform: scale(1.05);
+}
+
+/* GRID */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 90px);
+  gap: 10px;
+}
+
+/* TILE */
+.tile {
+  width: 90px;
+  height: 90px;
+  border-radius: 20px;
+  font-size: 28px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #4facfe, #00f2fe);
+  cursor: pointer;
+}
+
+.tile:hover {
+  transform: scale(1.05);
+}
+
+.empty {
+  background: rgba(255,255,255,0.2);
+}
+
+/* RESULT */
+#result {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 16px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧩 AI Puzzle o'yini</h1>
+
+<div class="container">
+
+  <!-- LEFT -->
+  <div class="left-panel">
+    <button onclick="runAStar()">🧠 A* algoritmi</button>
+    <button onclick="shuffle()">🔀 Aralashtirish</button>
+    <button onclick="solve()">🤖 AI yechsin</button>
+    <button onclick="showResult()">📊 Natijani ko‘rish</button>
+  </div>
+
+  <!-- RIGHT -->
+  <div>
+    <div class="grid" id="grid"></div>
+    <div id="result"></div>
+  </div>
+
+</div>
+
+<script>
+
+let tiles = [1,2,3,4,5,6,7,8,0];
+let goal = "123456780";
+let lastSteps = 0;
+
+/* DRAW */
+function draw() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  tiles.forEach((num, index) => {
+    const div = document.createElement("div");
+    div.className = "tile";
+
+    if (num === 0) {
+      div.classList.add("empty");
+      div.innerHTML = "";
+    } else {
+      div.innerHTML = num;
+      div.onclick = () => move(index);
+    }
+
+    grid.appendChild(div);
+  });
+}
+
+/* MOVE */
+function move(index) {
+  let empty = tiles.indexOf(0);
+
+  let valid = [
+    empty - 1,
+    empty + 1,
+    empty - 3,
+    empty + 3
+  ];
+
+  if (valid.includes(index)) {
+    [tiles[index], tiles[empty]] = [tiles[empty], tiles[index]];
+    draw();
+  }
+}
+
+/* SHUFFLE */
+function shuffle() {
+  for (let i = 0; i < 100; i++) {
+    let moves = getMoves();
+    let rand = moves[Math.floor(Math.random() * moves.length)];
+    move(rand);
+  }
+  document.getElementById("result").innerText = "";
+}
+
+/* MOVES */
+function getMoves() {
+  let empty = tiles.indexOf(0);
+  let moves = [];
+
+  if (empty % 3 !== 0) moves.push(empty - 1);
+  if (empty % 3 !== 2) moves.push(empty + 1);
+  if (empty > 2) moves.push(empty - 3);
+  if (empty < 6) moves.push(empty + 3);
+
+  return moves;
+}
+
+/* MANHATTAN */
+function manhattan(state) {
+  let dist = 0;
+  for (let i = 0; i < 9; i++) {
+    let val = state[i];
+    if (val === "0") continue;
+
+    let goalIndex = goal.indexOf(val);
+    let x1 = Math.floor(i / 3), y1 = i % 3;
+    let x2 = Math.floor(goalIndex / 3), y2 = goalIndex % 3;
+
+    dist += Math.abs(x1 - x2) + Math.abs(y1 - y2);
+  }
+  return dist;
+}
+
+/* NEIGHBORS */
+function getNeighbors(state) {
+  let res = [];
+  let i = state.indexOf("0");
+
+  let moves = [];
+  if (i % 3 !== 0) moves.push(i - 1);
+  if (i % 3 !== 2) moves.push(i + 1);
+  if (i > 2) moves.push(i - 3);
+  if (i < 6) moves.push(i + 3);
+
+  moves.forEach(m => {
+    let arr = state.split("");
+    [arr[i], arr[m]] = [arr[m], arr[i]];
+    res.push(arr.join(""));
+  });
+
+  return res;
+}
+
+/* A* (BUTTON 1) */
+async function runAStar() {
+  await solveCore();
+}
+
+/* AI (BUTTON 3) */
+async function solve() {
+  await solveCore();
+}
+
+/* CORE A* */
+async function solveCore() {
+  let start = tiles.join("");
+  let open = [{state: start, g: 0, path: []}];
+  let visited = new Set();
+
+  while (open.length > 0) {
+    open.sort((a,b) => (a.g + manhattan(a.state)) - (b.g + manhattan(b.state)));
+    let current = open.shift();
+
+    if (current.state === goal) {
+      lastSteps = current.path.length;
+      await animate(current.path);
+      return;
+    }
+
+    visited.add(current.state);
+
+    getNeighbors(current.state).forEach(n => {
+      if (!visited.has(n)) {
+        open.push({
+          state: n,
+          g: current.g + 1,
+          path: [...current.path, n]
+        });
+      }
+    });
+  }
+}
+
+/* RESULT */
+function showResult() {
+  document.getElementById("result").innerText =
+    "📊 Qadamlar soni: " + lastSteps;
+}
+
+/* ANIMATION */
+async function animate(path) {
+  for (let step of path) {
+    tiles = step.split("").map(Number);
+    draw();
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+
+draw();
+
+</script>
+
+</body>
+</html>
